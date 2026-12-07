@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>IV Infiltration Patch Prototype</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#f7f5ef;--card:#fff;--tx:#1d2330;--mut:#5d6677;--bd:#d9d6cb;--ac:#2b6cb0;--skin:#f2c9a5;--tis:#f6dcc4;--pad:#f1ead6;--tube:#d46a6a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#171a21;--card:#20242d;--tx:#e8eaf0;--mut:#9aa3b5;--bd:#363c49;--ac:#6aa8ee;--skin:#8a6350;--tis:#6b4f43;--pad:#cfc8b0;--tube:#b85a5a}}
+:root[data-theme="dark"]{--bg:#171a21;--card:#20242d;--tx:#e8eaf0;--mut:#9aa3b5;--bd:#363c49;--ac:#6aa8ee;--skin:#8a6350;--tis:#6b4f43;--pad:#cfc8b0;--tube:#b85a5a}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;padding:16px;max-width:760px;margin:auto}
+h1{font-size:22px;margin:4px 0}p.s{color:var(--mut);margin:0 0 12px;font-size:14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin-bottom:12px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+label{font-size:13px;color:var(--mut);display:flex;flex-direction:column;gap:3px;flex:1;min-width:130px}
+select,input[type=range]{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:6px}
+button{font:inherit;background:var(--ac);color:#fff;border:0;border-radius:8px;padding:9px 16px;cursor:pointer}
+svg{width:100%;height:auto;display:block}
+#out{font-size:15px;min-height:46px}
+.sc{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border:1px solid var(--bd);padding:6px;text-align:center}
+.chip{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:middle;margin-right:4px;border:1px solid var(--bd)}
+.note{font-size:12.5px;color:var(--mut)}
+</style>
+</head>
+<body>
+<h1>IV Infiltration Patch Prototype</h1>
+<p class="s">Cross-section of a dummy arm. Pick a patch, pick the fluid that leaks, and inject.</p>
+
+<div class="card">
+<div class="row">
+<label>Patch<select id="patch"><option>Glucose</option><option>Lactate</option><option>pH</option></select></label>
+<label>Leaked fluid<select id="fluid"><option value="D5W">D5W (dextrose)</option><option value="LR">Lactated Ringer’s</option><option value="Saline">Normal saline</option><option value="Water">Plain water</option></select></label>
+<label>Leak volume: <b id="vv">2</b> mL<input id="vol" type="range" min="0.5" max="6" step="0.5" value="2"></label>
+<button id="go">Inject leak</button>
+</div></div>
+
+<div class="card">
+<svg viewBox="0 0 600 290" role="img" aria-label="Arm cross-section with catheter, leak and patch">
+<rect x="0" y="110" width="600" height="180" fill="var(--tis)"/>
+<path id="skin" d="M0,110 Q300,110 600,110 L600,100 L0,100 Z" fill="var(--skin)" stroke="#b98a68" stroke-width="1"/>
+<rect x="0" y="215" width="600" height="22" fill="var(--tube)" opacity=".85"/>
+<text x="10" y="231" font-size="12" fill="#fff">vein / IV line</text>
+<ellipse id="blob" cx="300" cy="200" rx="0" ry="0" fill="#e8c35a" opacity=".6"/>
+<line id="trail" x1="300" y1="200" x2="300" y2="200" stroke="#e8c35a" stroke-width="5" opacity=".8"/>
+<rect x="297" y="100" width="6" height="105" fill="#9aa3b5"/>
+<rect x="294" y="86" width="12" height="16" rx="3" fill="#7b8599"/>
+<g id="pads">
+<rect x="228" y="88" width="62" height="14" rx="3" fill="var(--pad)" stroke="#8c8672"/>
+<rect id="o1" x="228" y="88" width="62" height="14" rx="3" fill="#000" opacity="0"/>
+<rect x="310" y="88" width="62" height="14" rx="3" fill="var(--pad)" stroke="#8c8672"/>
+<rect id="o2" x="310" y="88" width="62" height="14" rx="3" fill="#000" opacity="0"/>
+</g>
+<rect x="222" y="82" width="156" height="6" fill="none" stroke="#6aa8ee" stroke-dasharray="3 3"/>
+<text x="300" y="70" font-size="12" text-anchor="middle" fill="var(--tx)">patch around insertion site</text>
+<text x="300" y="274" font-size="12" text-anchor="middle" fill="var(--tx)">catheter tip leaks into tissue, fluid tracks up to the patch</text>
+<text id="clock" x="590" y="30" font-size="14" text-anchor="end" fill="var(--tx)">t = 0 s</text>
+</svg>
+<div id="out">Press “Inject leak” to run a test.</div>
+</div>
+
+<div class="card sc">
+<b>Results grid</b> <span class="note">(fills as you test; 2 mL leak or your last volume)</span>
+<table id="grid"></table>
+</div>
+
+<p class="note">Illustrative simulation of the design concept, not real measurements and not a medical device. Response strengths and timings are made-up model values; replace them with your own dummy-arm data.</p>
+
+<script>
+var FL={D5W:'#e8c35a',LR:'#6fb7e8',Saline:'#9aa9b8',Water:'#7fd6e0'};
+var PA={Glucose:{c:'#1b1b5a',r:{D5W:1,LR:0,Saline:0,Water:0}},
+Lactate:{c:'#2e9e6b',r:{D5W:0,LR:1,Saline:0,Water:0}},
+pH:{c:'#d9822b',r:{D5W:.35,LR:.15,Saline:.45,Water:0}}};
+var res={},busy=false,$=function(i){return document.getElementById(i)};
+$('vol').oninput=function(){$('vv').textContent=this.value};
+function label(v){return v>=.9?'Color':v>=.3?'Weak':'None'}
+function grid(){
+var h='<tr><th>Patch \\ Fluid</th>',f=Object.keys(FL),p=Object.keys(PA);
+f.forEach(function(x){h+='<th>'+x+'</th>'});h+='</tr>';
+p.forEach(function(a){h+='<tr><th>'+a+'</th>';
+f.forEach(function(b){var v=res[a+b];
+h+='<td>'+(v===undefined?'–':'<span class="chip" style="background:'+(v>=.3?PA[a].c:'var(--pad)')+';opacity:'+(v>=.3?(.4+v*.6):1)+'"></span>'+label(v))+'</td>'});
+h+='</tr>'});$('grid').innerHTML=h}
+grid();
+function setPads(c,o){['o1','o2'].forEach(function(i){$(i).setAttribute('fill',c);$(i).setAttribute('opacity',o)})}
+function reset(){$('blob').setAttribute('rx',0);$('blob').setAttribute('ry',0);$('trail').setAttribute('y2',200);
+$('skin').setAttribute('d','M0,110 Q300,110 600,110 L600,100 L0,100 Z');setPads('#000',0)}
+$('go').onclick=function(){
+if(busy)return;busy=true;reset();
+var pa=$('patch').value,fl=$('fluid').value,vol=+$('vol').value,k=PA[pa].r[fl],T=Math.round(20+60/vol),
+fc=FL[fl],t0=null,D=3600;
+$('blob').setAttribute('fill',fc);$('trail').setAttribute('stroke',fc);$('out').textContent='Leaking…';
+function step(ts){
+if(!t0)t0=ts;var p=Math.min(1,(ts-t0)/D);
+var g=Math.min(1,p/.5),R=(16+vol*13)*g;
+$('blob').setAttribute('rx',R);$('blob').setAttribute('ry',R*.7);
+var tr=Math.max(0,Math.min(1,(p-.3)/.4));
+$('trail').setAttribute('y2',200-(200-102)*tr);
+var bump=Math.max(0,(vol-2.5)*9)*g;
+$('skin').setAttribute('d','M0,110 Q300,'+(110-bump*2)+' 600,110 L600,100 L0,100 Z');
+var cp=Math.max(0,Math.min(1,(p-.7)/.3));
+if(k>0)setPads(PA[pa].c,Math.min(.95,k*cp*.95));
+$('clock').textContent='t = '+Math.round(p*T)+' s';
+if(p<1){requestAnimationFrame(step)}else{done()}}
+function done(){
+res[pa+fl]=k;grid();busy=false;
+var vis=vol>=4,msg;
+if(k>=.3){msg='<b>'+pa+' patch: '+(k>=.9?'strong color change':'weak color change')+'</b> at ~'+T+' s after a '+vol+' mL leak of '+fl+'. ';
+msg+=vis?'The arm also shows a visible bulge at this volume.':'<b>No visible bulge yet</b>, so the patch flagged the leak early.'}
+else{msg='<b>'+pa+' patch: no color change</b> with '+fl+'. '+(k===0&&pa!=='pH'?'This is the specificity result you want: the wrong patch stays blank.':'Signal too small to call a leak.')+(vis?' (A visible bulge did appear.)':'')}
+$('out').innerHTML=msg}
+requestAnimationFrame(step)};
+</script>
+</body>
+</html>
